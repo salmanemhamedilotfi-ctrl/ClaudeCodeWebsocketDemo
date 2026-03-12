@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spring Reactive WebSocket Demo</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: monospace; background: #1e1e2e; color: #cdd6f4; padding: 20px; }
+        h1 { color: #cba6f7; margin-bottom: 20px; }
+        h2 { color: #89b4fa; margin-bottom: 10px; font-size: 1rem; }
+        .container { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 1100px; }
+        .panel {
+            background: #313244;
+            border-radius: 8px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .log {
+            background: #1e1e2e;
+            border-radius: 4px;
+            padding: 10px;
+            height: 240px;
+            overflow-y: auto;
+            font-size: 0.82rem;
+            line-height: 1.5;
+        }
+        .log .info  { color: #89dceb; }
+        .log .sent  { color: #a6e3a1; }
+        .log .recv  { color: #fab387; }
+        .log .error { color: #f38ba8; }
+        .row { display: flex; gap: 8px; }
+        input[type=text] {
+            flex: 1;
+            background: #1e1e2e;
+            border: 1px solid #585b70;
+            border-radius: 4px;
+            color: #cdd6f4;
+            padding: 6px 10px;
+            font-family: monospace;
+        }
+        button {
+            background: #cba6f7;
+            color: #1e1e2e;
+            border: none;
+            border-radius: 4px;
+            padding: 6px 14px;
+            cursor: pointer;
+            font-family: monospace;
+            font-weight: bold;
+        }
+        button:hover { background: #b4befe; }
+        button.danger { background: #f38ba8; }
+        button.danger:hover { background: #eba0ac; }
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 0.75rem;
+            background: #585b70;
+        }
+        .badge.connected { background: #a6e3a1; color: #1e1e2e; }
+        .badge.disconnected { background: #f38ba8; color: #1e1e2e; }
+    </style>
+</head>
+<body>
+    <h1>Spring Reactive WebSocket Demo</h1>
+    <div class="container">
+        <!-- Echo Panel -->
+        <div class="panel">
+            <h2>Echo WebSocket <span id="echo-status" class="badge disconnected">disconnected</span></h2>
+            <div id="echo-log" class="log"></div>
+            <div class="row">
+                <button onclick="connectEcho()">Connect</button>
+                <button class="danger" onclick="disconnectEcho()">Disconnect</button>
+            </div>
+            <div class="row">
+                <input type="text" id="echo-input" placeholder="Type a message..." onkeydown="if(event.key==='Enter') sendEcho()">
+                <button onclick="sendEcho()">Send</button>
+            </div>
+        </div>
+
+        <!-- Chat Panel -->
+        <div class="panel">
+            <h2>Chat WebSocket <span id="chat-status" class="badge disconnected">disconnected</span></h2>
+            <div id="chat-log" class="log"></div>
+            <div class="row">
+                <button onclick="connectChat()">Connect</button>
+                <button class="danger" onclick="disconnectChat()">Disconnect</button>
+            </div>
+            <div class="row">
+                <input type="text" id="chat-input" placeholder="Type a message..." onkeydown="if(event.key==='Enter') sendChat()">
+                <button onclick="sendChat()">Send</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let echoWs = null;
+        let chatWs = null;
+
+        function log(logId, text, cls) {
+            const el = document.getElementById(logId);
+            const line = document.createElement('div');
+            line.className = cls;
+            line.textContent = new Date().toISOString().slice(11, 23) + ' ' + text;
+            el.appendChild(line);
+            el.scrollTop = el.scrollHeight;
+        }
+
+        function setStatus(id, connected) {
+            const el = document.getElementById(id);
+            el.textContent = connected ? 'connected' : 'disconnected';
+            el.className = 'badge ' + (connected ? 'connected' : 'disconnected');
+        }
+
+        // Echo
+        function connectEcho() {
+            if (echoWs) echoWs.close();
+            echoWs = new WebSocket('ws://localhost:8080/ws/echo');
+            echoWs.onopen = () => { setStatus('echo-status', true); log('echo-log', 'Connected', 'info'); };
+            echoWs.onmessage = e => log('echo-log', '<< ' + e.data, 'recv');
+            echoWs.onerror = e => log('echo-log', 'Error', 'error');
+            echoWs.onclose = () => { setStatus('echo-status', false); log('echo-log', 'Disconnected', 'info'); };
+        }
+        function disconnectEcho() { if (echoWs) echoWs.close(); }
+        function sendEcho() {
+            const input = document.getElementById('echo-input');
+            if (echoWs && echoWs.readyState === WebSocket.OPEN && input.value) {
+                log('echo-log', '>> ' + input.value, 'sent');
+                echoWs.send(input.value);
+                input.value = '';
+            }
+        }
+
+        // Chat
+        function connectChat() {
+            if (chatWs) chatWs.close();
+            chatWs = new WebSocket('ws://localhost:8080/ws/chat');
+            chatWs.onopen = () => { setStatus('chat-status', true); log('chat-log', 'Connected', 'info'); };
+            chatWs.onmessage = e => log('chat-log', '<< ' + e.data, 'recv');
+            chatWs.onerror = e => log('chat-log', 'Error', 'error');
+            chatWs.onclose = () => { setStatus('chat-status', false); log('chat-log', 'Disconnected', 'info'); };
+        }
+        function disconnectChat() { if (chatWs) chatWs.close(); }
+        function sendChat() {
+            const input = document.getElementById('chat-input');
+            if (chatWs && chatWs.readyState === WebSocket.OPEN && input.value) {
+                log('chat-log', '>> ' + input.value, 'sent');
+                chatWs.send(input.value);
+                input.value = '';
+            }
+        }
+    </script>
+</body>
+</html>
