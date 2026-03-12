@@ -9,7 +9,7 @@
         body { font-family: monospace; background: #1e1e2e; color: #cdd6f4; padding: 20px; }
         h1 { color: #cba6f7; margin-bottom: 20px; }
         h2 { color: #89b4fa; margin-bottom: 10px; font-size: 1rem; }
-        .container { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 1100px; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 1200px; }
         .panel {
             background: #313244;
             border-radius: 8px;
@@ -22,7 +22,7 @@
             background: #1e1e2e;
             border-radius: 4px;
             padding: 10px;
-            height: 240px;
+            height: 200px;
             overflow-y: auto;
             font-size: 0.82rem;
             line-height: 1.5;
@@ -67,42 +67,72 @@
 </head>
 <body>
     <h1>Spring Reactive WebSocket Demo</h1>
-    <div class="container">
-        <!-- Echo Panel -->
+    <div class="grid">
+
+        <!-- Echo -->
         <div class="panel">
-            <h2>Echo WebSocket <span id="echo-status" class="badge disconnected">disconnected</span></h2>
+            <h2>Echo <span id="echo-status" class="badge disconnected">disconnected</span></h2>
+            <small style="color:#a6adc8">ws/echo &mdash; reflects every message with "Echo: " prefix</small>
             <div id="echo-log" class="log"></div>
             <div class="row">
                 <button onclick="connectEcho()">Connect</button>
                 <button class="danger" onclick="disconnectEcho()">Disconnect</button>
             </div>
             <div class="row">
-                <input type="text" id="echo-input" placeholder="Type a message..." onkeydown="if(event.key==='Enter') sendEcho()">
+                <input type="text" id="echo-input" placeholder="Type a message&hellip;" onkeydown="if(event.key==='Enter') sendEcho()">
                 <button onclick="sendEcho()">Send</button>
             </div>
         </div>
 
-        <!-- Chat Panel -->
+        <!-- Chat -->
         <div class="panel">
-            <h2>Chat WebSocket <span id="chat-status" class="badge disconnected">disconnected</span></h2>
+            <h2>Global Chat <span id="chat-status" class="badge disconnected">disconnected</span></h2>
+            <small style="color:#a6adc8">ws/chat &mdash; broadcast to all connected clients</small>
             <div id="chat-log" class="log"></div>
             <div class="row">
                 <button onclick="connectChat()">Connect</button>
                 <button class="danger" onclick="disconnectChat()">Disconnect</button>
             </div>
             <div class="row">
-                <input type="text" id="chat-input" placeholder="Type a message..." onkeydown="if(event.key==='Enter') sendChat()">
+                <input type="text" id="chat-input" placeholder="Type a message&hellip;" onkeydown="if(event.key==='Enter') sendChat()">
                 <button onclick="sendChat()">Send</button>
             </div>
         </div>
+
+        <!-- Stock Ticker -->
+        <div class="panel">
+            <h2>Stock Ticker <span id="ticker-status" class="badge disconnected">disconnected</span></h2>
+            <small style="color:#a6adc8">ws/ticker &mdash; server-push JSON price stream (AAPL, GOOG, MSFT, AMZN)</small>
+            <div id="ticker-log" class="log"></div>
+            <div class="row">
+                <button onclick="connectTicker()">Connect</button>
+                <button class="danger" onclick="disconnectTicker()">Disconnect</button>
+            </div>
+        </div>
+
+        <!-- Room Chat -->
+        <div class="panel">
+            <h2>Room Chat <span id="room-status" class="badge disconnected">disconnected</span></h2>
+            <small style="color:#a6adc8">ws/room/{roomId} &mdash; isolated per-room broadcast</small>
+            <div id="room-log" class="log"></div>
+            <div class="row">
+                <input type="text" id="room-id-input" placeholder="Room ID (e.g. gaming)" value="general">
+                <button onclick="connectRoom()">Connect</button>
+                <button class="danger" onclick="disconnectRoom()">Disconnect</button>
+            </div>
+            <div class="row">
+                <input type="text" id="room-input" placeholder="Type a message&hellip;" onkeydown="if(event.key==='Enter') sendRoom()">
+                <button onclick="sendRoom()">Send</button>
+            </div>
+        </div>
+
     </div>
 
     <script>
-        let echoWs = null;
-        let chatWs = null;
+        let echoWs = null, chatWs = null, tickerWs = null, roomWs = null;
 
-        function log(logId, text, cls) {
-            const el = document.getElementById(logId);
+        function log(id, text, cls) {
+            const el = document.getElementById(id);
             const line = document.createElement('div');
             line.className = cls;
             line.textContent = new Date().toISOString().slice(11, 23) + ' ' + text;
@@ -120,18 +150,18 @@
         function connectEcho() {
             if (echoWs) echoWs.close();
             echoWs = new WebSocket('ws://localhost:8080/ws/echo');
-            echoWs.onopen = () => { setStatus('echo-status', true); log('echo-log', 'Connected', 'info'); };
-            echoWs.onmessage = e => log('echo-log', '<< ' + e.data, 'recv');
-            echoWs.onerror = e => log('echo-log', 'Error', 'error');
-            echoWs.onclose = () => { setStatus('echo-status', false); log('echo-log', 'Disconnected', 'info'); };
+            echoWs.onopen    = () => { setStatus('echo-status', true);  log('echo-log', 'Connected', 'info'); };
+            echoWs.onmessage = e  => log('echo-log', '<< ' + e.data, 'recv');
+            echoWs.onerror   = () => log('echo-log', 'Error', 'error');
+            echoWs.onclose   = () => { setStatus('echo-status', false); log('echo-log', 'Disconnected', 'info'); };
         }
         function disconnectEcho() { if (echoWs) echoWs.close(); }
         function sendEcho() {
-            const input = document.getElementById('echo-input');
-            if (echoWs && echoWs.readyState === WebSocket.OPEN && input.value) {
-                log('echo-log', '>> ' + input.value, 'sent');
-                echoWs.send(input.value);
-                input.value = '';
+            const inp = document.getElementById('echo-input');
+            if (echoWs && echoWs.readyState === WebSocket.OPEN && inp.value) {
+                log('echo-log', '>> ' + inp.value, 'sent');
+                echoWs.send(inp.value);
+                inp.value = '';
             }
         }
 
@@ -139,18 +169,55 @@
         function connectChat() {
             if (chatWs) chatWs.close();
             chatWs = new WebSocket('ws://localhost:8080/ws/chat');
-            chatWs.onopen = () => { setStatus('chat-status', true); log('chat-log', 'Connected', 'info'); };
-            chatWs.onmessage = e => log('chat-log', '<< ' + e.data, 'recv');
-            chatWs.onerror = e => log('chat-log', 'Error', 'error');
-            chatWs.onclose = () => { setStatus('chat-status', false); log('chat-log', 'Disconnected', 'info'); };
+            chatWs.onopen    = () => { setStatus('chat-status', true);  log('chat-log', 'Connected', 'info'); };
+            chatWs.onmessage = e  => log('chat-log', '<< ' + e.data, 'recv');
+            chatWs.onerror   = () => log('chat-log', 'Error', 'error');
+            chatWs.onclose   = () => { setStatus('chat-status', false); log('chat-log', 'Disconnected', 'info'); };
         }
         function disconnectChat() { if (chatWs) chatWs.close(); }
         function sendChat() {
-            const input = document.getElementById('chat-input');
-            if (chatWs && chatWs.readyState === WebSocket.OPEN && input.value) {
-                log('chat-log', '>> ' + input.value, 'sent');
-                chatWs.send(input.value);
-                input.value = '';
+            const inp = document.getElementById('chat-input');
+            if (chatWs && chatWs.readyState === WebSocket.OPEN && inp.value) {
+                log('chat-log', '>> ' + inp.value, 'sent');
+                chatWs.send(inp.value);
+                inp.value = '';
+            }
+        }
+
+        // Ticker
+        function connectTicker() {
+            if (tickerWs) tickerWs.close();
+            tickerWs = new WebSocket('ws://localhost:8080/ws/ticker');
+            tickerWs.onopen    = () => { setStatus('ticker-status', true); log('ticker-log', 'Connected — awaiting ticks...', 'info'); };
+            tickerWs.onmessage = e  => {
+                try {
+                    const d = JSON.parse(e.data);
+                    const sign = d.change >= 0 ? '+' : '';
+                    log('ticker-log', d.symbol + '  $' + d.price.toFixed(2) + '  (' + sign + d.change.toFixed(2) + ')', 'recv');
+                } catch(_) { log('ticker-log', e.data, 'recv'); }
+            };
+            tickerWs.onerror   = () => log('ticker-log', 'Error', 'error');
+            tickerWs.onclose   = () => { setStatus('ticker-status', false); log('ticker-log', 'Disconnected', 'info'); };
+        }
+        function disconnectTicker() { if (tickerWs) tickerWs.close(); }
+
+        // Room
+        function connectRoom() {
+            if (roomWs) roomWs.close();
+            const roomId = document.getElementById('room-id-input').value.trim() || 'general';
+            roomWs = new WebSocket('ws://localhost:8080/ws/room/' + roomId);
+            roomWs.onopen    = () => { setStatus('room-status', true);  log('room-log', 'Joined room: ' + roomId, 'info'); };
+            roomWs.onmessage = e  => log('room-log', '<< ' + e.data, 'recv');
+            roomWs.onerror   = () => log('room-log', 'Error', 'error');
+            roomWs.onclose   = () => { setStatus('room-status', false); log('room-log', 'Left room: ' + roomId, 'info'); };
+        }
+        function disconnectRoom() { if (roomWs) roomWs.close(); }
+        function sendRoom() {
+            const inp = document.getElementById('room-input');
+            if (roomWs && roomWs.readyState === WebSocket.OPEN && inp.value) {
+                log('room-log', '>> ' + inp.value, 'sent');
+                roomWs.send(inp.value);
+                inp.value = '';
             }
         }
     </script>

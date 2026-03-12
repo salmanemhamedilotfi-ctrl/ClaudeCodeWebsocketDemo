@@ -10,9 +10,11 @@ import java.util.Map;
 public class StatusController {
 
     private final ChatWebSocketHandler chatHandler;
+    private final RoomWebSocketHandler roomHandler;
 
-    public StatusController(ChatWebSocketHandler chatHandler) {
+    public StatusController(ChatWebSocketHandler chatHandler, RoomWebSocketHandler roomHandler) {
         this.chatHandler = chatHandler;
+        this.roomHandler = roomHandler;
     }
 
     @GetMapping("/status")
@@ -20,10 +22,13 @@ public class StatusController {
         return Mono.just(Map.of(
                 "status", "running",
                 "endpoints", Map.of(
-                        "echo", "ws://localhost:8080/ws/echo",
-                        "chat", "ws://localhost:8080/ws/chat"
+                        "echo",   "ws://localhost:8080/ws/echo",
+                        "chat",   "ws://localhost:8080/ws/chat",
+                        "ticker", "ws://localhost:8080/ws/ticker",
+                        "room",   "ws://localhost:8080/ws/room/{roomId}"
                 ),
-                "activeChatSessions", chatHandler.getActiveSessionCount()
+                "activeChatSessions", chatHandler.getActiveSessionCount(),
+                "activeRooms",        roomHandler.getRooms()
         ));
     }
 }
